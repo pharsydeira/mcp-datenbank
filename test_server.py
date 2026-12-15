@@ -1,4 +1,4 @@
-"""Tests: startet server.py über stdio (wie Claude Code) mit einer Wegwerf-Datenbank.
+"""Tests: starts server.py over stdio (like Claude Code) with a throwaway database.
 
     .venv\\Scripts\\python.exe -m unittest -v
 """
@@ -27,7 +27,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         erstellen(self.db)
 
     async def rufe(self, *aufrufe):
-        """Führt (tool, argumente)-Paare aus und gibt [(ist_fehler, text), ...] zurück."""
+        """Runs (tool, arguments) pairs and returns [(is_error, text), ...]."""
         params = StdioServerParameters(
             command=sys.executable, args=[str(SERVER)],
             env={**os.environ, "MALER_DB": str(self.db)},

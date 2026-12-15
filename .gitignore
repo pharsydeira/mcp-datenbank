@@ -1,23 +1,23 @@
-# Virtuelle Umgebung
+# Virtual environment
 .venv/
 
-# Python-Zwischendateien
+# Python cache files
 __pycache__/
 *.py[cod]
 
-# Datenbank (wird mit datenbank.py erzeugt)
+# Database (created by datenbank.py)
 *.db
 *.db-journal
 *.db-wal
 *.db-shm
 
-# Geheime Zugangsdaten
+# Secrets
 .env
 
-# Persönliche Claude-Code-Einstellungen
+# Personal Claude Code settings
 .claude/settings.local.json
 
-# Editor und Betriebssystem
+# Editor and operating system
 .vscode/
 .idea/
 Thumbs.db

@@ -1,7 +1,7 @@
-"""Erstellt malerbetrieb.db mit erfundenen Beispieldaten.
+"""Creates malerbetrieb.db with made-up sample data.
 
-    python datenbank.py          legt die Datenbank an (bricht ab, falls sie existiert)
-    python datenbank.py --neu    löscht sie und baut sie neu auf
+    python datenbank.py          creates the database (aborts if it already exists)
+    python datenbank.py --neu    deletes it and rebuilds it
 """
 
 import sqlite3
@@ -24,7 +24,7 @@ CREATE TABLE produkte (
     id         INTEGER PRIMARY KEY,
     name       TEXT    NOT NULL UNIQUE,
     einheit    TEXT    NOT NULL,
-    -- Preise in Cent, weil Kommazahlen Rundungsfehler verursachen
+    -- Prices in cents, because floating-point numbers cause rounding errors
     preis_cent INTEGER NOT NULL CHECK (preis_cent >= 0)
 );
 
@@ -33,7 +33,7 @@ CREATE TABLE bestellungen (
     kunde_id         INTEGER NOT NULL REFERENCES kunden(id),
     produkt_id       INTEGER NOT NULL REFERENCES produkte(id),
     menge            INTEGER NOT NULL CHECK (menge BETWEEN 1 AND 10000),
-    -- Preis zum Bestellzeitpunkt: spätere Preisänderungen ändern alte Bestellungen nicht
+    -- Price at the time of the order: later price changes do not affect old orders
     einzelpreis_cent INTEGER NOT NULL CHECK (einzelpreis_cent >= 0),
     status           TEXT    NOT NULL DEFAULT 'offen'
                      CHECK (status IN ('offen', 'in_bearbeitung', 'erledigt', 'storniert')),
@@ -61,7 +61,7 @@ PRODUKTE = [
     (8, "Tür lackieren", "Stück", 9500),
 ]
 
-# id, kunde_id, produkt_id, menge, einzelpreis_cent, status, datum
+# Columns: id, kunde_id, produkt_id, menge, einzelpreis_cent, status, datum
 BESTELLUNGEN = [
     (1, 1, 6, 85, 1250, "erledigt", "2026-10-06"),
     (2, 2, 7, 320, 2800, "in_bearbeitung", "2026-11-12"),
