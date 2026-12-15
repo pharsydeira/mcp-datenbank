@@ -1,9 +1,9 @@
-"""MCP-Server für die Kunden- und Bestelldaten eines fiktiven Malerbetriebs.
+"""MCP server for the customer and order data of a fictional painting company.
 
-Sicherheitsregeln:
-- Kein Tool nimmt SQL entgegen. Alle SQL-Befehle stehen fest in dieser Datei.
-- Werte von außen gelangen nur als Parameter (?) in eine Abfrage, nie per f-String oder +.
-- Eingaben werden vor dem Datenbankzugriff geprüft.
+Security rules:
+- No tool accepts SQL. All SQL statements are hard-coded in this file.
+- External values only enter a query as parameters (?), never via f-string or +.
+- Inputs are validated before the database is accessed.
 """
 
 import os
@@ -18,14 +18,14 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-# Über MALER_DB kann eine andere Datei verwendet werden (nutzen die Tests).
+# MALER_DB can point to a different file (used by the tests).
 DB_PFAD = Path(
     os.environ.get("MALER_DB", Path(__file__).resolve().parent / "malerbetrieb.db")
 ).resolve()
 
 Status = Literal["offen", "in_bearbeitung", "erledigt", "storniert"]
 
-# Welcher Status darf auf welchen folgen? erledigt und storniert sind endgültig.
+# Which status may follow which? erledigt (done) and storniert (cancelled) are final.
 ERLAUBTE_WECHSEL: dict[str, tuple[str, ...]] = {
     "offen": ("in_bearbeitung", "storniert"),
     "in_bearbeitung": ("erledigt", "storniert"),
@@ -38,9 +38,9 @@ mcp = MCPServer("malerbetrieb")
 
 @contextmanager
 def datenbank() -> Iterator[sqlite3.Connection]:
-    """Öffnet die Datenbank, speichert bei Erfolg, macht bei Fehlern alles rückgängig."""
+    """Opens the database, commits on success, rolls everything back on errors."""
     try:
-        # mode=rw: eine fehlende Datei soll ein Fehler sein und nicht leer angelegt werden.
+        # mode=rw: a missing file should be an error instead of being created empty.
         db = sqlite3.connect(f"{DB_PFAD.as_uri()}?mode=rw", uri=True)
     except sqlite3.Error:
         raise ToolError(
@@ -52,7 +52,7 @@ def datenbank() -> Iterator[sqlite3.Connection]:
         with db:
             yield db
     except sqlite3.Error:
-        # Keine internen Details der Datenbank nach außen geben.
+        # Do not expose internal database details.
         raise ToolError("Datenbankfehler. Es wurde nichts geändert.") from None
     finally:
         db.close()
@@ -71,25 +71,25 @@ def kunde_suchen(
             min_length=2,
             max_length=100,
             description=(
-                "Teil des Kundennamens oder des Orts, z. B. 'Bergmann' oder 'Augsburg'. "
-                "Nur das markante Wort angeben, ohne Anrede wie 'Herr' oder 'Frau'."
+                "Part of the customer name or city, e.g. 'Bergmann' or 'Augsburg'. "
+                "Pass only the distinctive word, without a title like 'Herr' or 'Frau'."
             ),
         ),
     ],
 ) -> str:
-    """Sucht Kunden des Malerbetriebs nach Name oder Ort (Groß-/Kleinschreibung egal).
+    """Searches the painting company's customers by name or city (case-insensitive).
 
-    Liefert Kunden-ID, Name, Ort, Telefon und E-Mail. Verwende dieses Tool immer zuerst,
-    wenn der Nutzer einen Kunden beim Namen nennt und du dessen kunde_id brauchst.
-    Rate nie eine kunde_id. Bei mehreren Treffern frage den Nutzer, wer gemeint ist.
+    Returns customer ID, name, city, phone and email. Always use this tool first when the
+    user names a customer and you need their kunde_id.
+    Never guess a kunde_id. If there are several matches, ask the user which one is meant.
     """
     begriff = suchbegriff.strip().casefold()
     if len(begriff) < 2:
         raise ToolError("Der Suchbegriff braucht mindestens 2 Zeichen (ohne Leerzeichen).")
 
     with datenbank() as db:
-        # SQLites LIKE kennt bei Groß-/Kleinschreibung keine Umlaute, Pythons casefold schon.
-        # instr() behandelt außerdem % und _ als normale Zeichen.
+        # SQLite's LIKE is not case-insensitive for umlauts, Python's casefold is.
+        # instr() also treats % and _ as ordinary characters.
         db.create_function("casefold", 1, str.casefold, deterministic=True)
         zeilen = db.execute(
             """SELECT id, name, ort, telefon, email FROM kunden
@@ -113,16 +113,16 @@ def kunde_suchen(
 def bestellungen_anzeigen(
     status: Annotated[
         Status | None,
-        Field(description="Nur Bestellungen mit diesem Status. Weglassen für alle."),
+        Field(description="Only orders with this status. Omit for all."),
     ] = None,
 ) -> str:
-    """Zeigt Bestellungen (Aufträge) des Malerbetriebs, neueste zuerst, höchstens 100.
+    """Lists the painting company's orders (jobs), newest first, at most 100.
 
-    Liefert bestellung_id, Datum, Kunde, Produkt oder Leistung, Menge, Summe und Status.
-    Verwende es für Fragen wie 'Was ist noch offen?' und um die bestellung_id zu finden,
-    bevor du bestellstatus_aendern aufrufst.
-    Bedeutung der Status: offen = eingegangen, noch nicht begonnen; in_bearbeitung = läuft;
-    erledigt = abgeschlossen; storniert = abgesagt.
+    Returns bestellung_id, date, customer, product or service, quantity, total and status.
+    Use it for questions like 'What is still open?' and to find the bestellung_id
+    before calling bestellstatus_aendern.
+    Meaning of the statuses: offen = received, not started yet; in_bearbeitung = in progress;
+    erledigt = completed; storniert = cancelled.
     """
     with datenbank() as db:
         zeilen = db.execute(
@@ -153,7 +153,7 @@ def bestellungen_anzeigen(
 )
 def bestellung_anlegen(
     kunde_id: Annotated[
-        int, Field(ge=1, description="ID des Kunden, vorher mit kunde_suchen ermitteln.")
+        int, Field(ge=1, description="Customer ID, look it up with kunde_suchen first.")
     ],
     produkt: Annotated[
         str,
@@ -161,23 +161,23 @@ def bestellung_anlegen(
             min_length=1,
             max_length=100,
             description=(
-                "Exakter Name des Produkts oder der Leistung, z. B. 'Wand streichen'. "
-                "Ist der Name unbekannt, nennt die Fehlermeldung alle verfügbaren."
+                "Exact name of the product or service, e.g. 'Wand streichen'. "
+                "If the name is unknown, the error message lists all available ones."
             ),
         ),
     ],
     menge: Annotated[
         int,
-        Field(ge=1, le=10_000, description="Ganze Zahl in der Einheit des Produkts (m², Stück, Eimer ...)."),
+        Field(ge=1, le=10_000, description="Integer in the product's unit (m², pieces, buckets ...)."),
     ],
 ) -> str:
-    """Legt eine neue Bestellung mit Status 'offen' für einen bestehenden Kunden an.
+    """Creates a new order with status 'offen' (open) for an existing customer.
 
-    Der Preis kommt automatisch aus der Produkttabelle. Eine Bestellung enthält genau ein
-    Produkt oder eine Leistung; bei mehreren Positionen das Tool je Position aufrufen.
-    Nur aufrufen, wenn der Nutzer ausdrücklich etwas bestellen oder anlegen lassen will
-    und Kunde, Produkt und Menge feststehen. Fehlende Angaben erfragen, nicht erfinden.
-    Jeder Aufruf erzeugt eine neue Bestellung: nach einem Erfolg nicht wiederholen.
+    The price is taken from the product table automatically. An order contains exactly one
+    product or service; for several items, call the tool once per item.
+    Only call it if the user explicitly wants to order or create something and customer,
+    product and quantity are known. Ask for missing details, do not invent them.
+    Every call creates a new order: do not repeat it after a success.
     """
     with datenbank() as db:
         kunde = db.execute("SELECT name FROM kunden WHERE id = ?", (kunde_id,)).fetchone()
@@ -219,17 +219,17 @@ def bestellung_anlegen(
 )
 def bestellstatus_aendern(
     bestellung_id: Annotated[
-        int, Field(ge=1, description="ID der Bestellung, zu finden mit bestellungen_anzeigen.")
+        int, Field(ge=1, description="Order ID, find it with bestellungen_anzeigen.")
     ],
-    neuer_status: Annotated[Status, Field(description="Der Status, den die Bestellung bekommen soll.")],
+    neuer_status: Annotated[Status, Field(description="The status the order should get.")],
 ) -> str:
-    """Ändert den Status einer bestehenden Bestellung.
+    """Changes the status of an existing order.
 
-    Erlaubte Wechsel: offen -> in_bearbeitung oder storniert;
-    in_bearbeitung -> erledigt oder storniert. erledigt und storniert sind endgültig.
-    Ermittle die bestellung_id mit bestellungen_anzeigen und rate sie nie. Passen mehrere
-    Bestellungen auf die Beschreibung des Nutzers, frage nach. Storniere nur auf
-    ausdrücklichen Wunsch, denn das lässt sich nicht rückgängig machen.
+    Allowed transitions: offen -> in_bearbeitung or storniert;
+    in_bearbeitung -> erledigt or storniert. erledigt and storniert are final.
+    Find the bestellung_id with bestellungen_anzeigen and never guess it. If several
+    orders match the user's description, ask. Only cancel (storniert) on explicit
+    request, because it cannot be undone.
     """
     with datenbank() as db:
         zeile = db.execute(
@@ -253,7 +253,7 @@ def bestellstatus_aendern(
                 f"'{neuer_status}' gesetzt werden. {hinweis}"
             )
 
-        # "AND status = ?": greift nicht, falls jemand anderes den Status gerade geändert hat.
+        # "AND status = ?": does not match if someone else has just changed the status.
         geaendert = db.execute(
             "UPDATE bestellungen SET status = ? WHERE id = ? AND status = ?",
             (neuer_status, bestellung_id, alt),
@@ -267,5 +267,5 @@ def bestellstatus_aendern(
 
 
 if __name__ == "__main__":
-    # Bei stdio läuft das Protokoll über die Standardausgabe: hier kein print() verwenden.
+    # With stdio the protocol runs over standard output: do not use print() here.
     mcp.run()
