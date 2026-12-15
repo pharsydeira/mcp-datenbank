@@ -53,7 +53,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIn("Familie Bergmann", a[1])
         self.assertIn("Sabine Özdemir", b[1])
-        self.assertIn("Kein Kunde", c[1])
+        self.assertIn("No customer", c[1])
 
     async def test_bestellungen_filtern(self):
         alle, offen, falsch = await self.rufe(
@@ -70,7 +70,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             ("bestellung_anlegen", {"kunde_id": 3, "produkt": "tiefgrund", "menge": 2})
         )
         self.assertFalse(fehler, text)
-        self.assertIn("43,80 €", text)
+        self.assertIn("€43.80", text)
         self.assertEqual(self.sql("SELECT count(*) FROM bestellungen"), 10)
 
     async def test_ungueltige_bestellungen(self):
@@ -82,7 +82,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             ("bestellung_anlegen", {"kunde_id": "abc", "produkt": "Tiefgrund", "menge": 2}),
         )
         self.assertTrue(all(fehler for fehler, _ in ergebnisse), ergebnisse)
-        self.assertIn("Verfügbar:", ergebnisse[1][1])
+        self.assertIn("Available:", ergebnisse[1][1])
         self.assertEqual(self.sql("SELECT count(*) FROM bestellungen"), 9)
 
     async def test_status_aendern(self):
@@ -94,14 +94,14 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(a[0], a[1])
         self.assertFalse(b[0], b[1])
         self.assertTrue(c[0])
-        self.assertIn("endgültig", c[1])
+        self.assertIn("is final", c[1])
 
     async def test_unbekannte_bestellung(self):
         [(fehler, text)] = await self.rufe(
             ("bestellstatus_aendern", {"bestellung_id": 999, "neuer_status": "storniert"})
         )
         self.assertTrue(fehler)
-        self.assertIn("keine Bestellung", text)
+        self.assertIn("no order", text)
 
     async def test_sql_injection(self):
         boese = "'; DROP TABLE kunden; --"
@@ -114,7 +114,7 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
             ("bestellstatus_aendern", {"bestellung_id": "1 OR 1=1", "neuer_status": "storniert"}),
         )
         for _, text in ergebnisse[:3]:
-            self.assertIn("Kein Kunde", text)
+            self.assertIn("No customer", text)
         self.assertTrue(all(fehler for fehler, _ in ergebnisse[3:]), ergebnisse)
         self.assertEqual(self.sql("SELECT count(*) FROM kunden"), 6)
         self.assertEqual(self.sql("SELECT count(*) FROM bestellungen"), 9)

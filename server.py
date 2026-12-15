@@ -44,7 +44,7 @@ def datenbank() -> Iterator[sqlite3.Connection]:
         db = sqlite3.connect(f"{DB_PFAD.as_uri()}?mode=rw", uri=True)
     except sqlite3.Error:
         raise ToolError(
-            "Die Datenbank ist nicht erreichbar. Wurde 'python datenbank.py' ausgeführt?"
+            "The database is not available. Has 'python datenbank.py' been run?"
         ) from None
     try:
         db.row_factory = sqlite3.Row
@@ -53,14 +53,13 @@ def datenbank() -> Iterator[sqlite3.Connection]:
             yield db
     except sqlite3.Error:
         # Do not expose internal database details.
-        raise ToolError("Datenbankfehler. Es wurde nichts geändert.") from None
+        raise ToolError("Database error. Nothing was changed.") from None
     finally:
         db.close()
 
 
 def euro(cent: int) -> str:
-    text = f"{cent // 100:,}".replace(",", ".")
-    return f"{text},{cent % 100:02d} €"
+    return f"€{cent // 100:,}.{cent % 100:02d}"
 
 
 @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
@@ -85,7 +84,7 @@ def kunde_suchen(
     """
     begriff = suchbegriff.strip().casefold()
     if len(begriff) < 2:
-        raise ToolError("Der Suchbegriff braucht mindestens 2 Zeichen (ohne Leerzeichen).")
+        raise ToolError("The search term needs at least 2 characters (excluding spaces).")
 
     with datenbank() as db:
         # SQLite's LIKE is not case-insensitive for umlauts, Python's casefold is.
@@ -99,13 +98,13 @@ def kunde_suchen(
         ).fetchall()
 
     if not zeilen:
-        return f"Kein Kunde gefunden für {suchbegriff!r}. Versuche einen kürzeren Namensteil."
+        return f"No customer found for {suchbegriff!r}. Try a shorter part of the name."
     text = "\n".join(
-        f"kunde_id {z['id']}: {z['name']}, {z['ort']}, Tel. {z['telefon']}, {z['email']}"
+        f"kunde_id {z['id']}: {z['name']}, {z['ort']}, phone {z['telefon']}, {z['email']}"
         for z in zeilen[:20]
     )
     if len(zeilen) > 20:
-        text += "\nEs gibt weitere Treffer. Bitte genauer suchen."
+        text += "\nThere are more matches. Please narrow the search."
     return text
 
 
@@ -137,7 +136,7 @@ def bestellungen_anzeigen(
         ).fetchall()
 
     if not zeilen:
-        return "Keine Bestellungen gefunden."
+        return "No orders found."
     return "\n".join(
         f"bestellung_id {z['id']} | {z['datum']} | {z['kunde']} | "
         f"{z['menge']} x {z['produkt']} ({z['einheit']}) | {euro(z['summe'])} | {z['status']}"
@@ -183,7 +182,7 @@ def bestellung_anlegen(
         kunde = db.execute("SELECT name FROM kunden WHERE id = ?", (kunde_id,)).fetchone()
         if kunde is None:
             raise ToolError(
-                f"Es gibt keinen Kunden mit kunde_id {kunde_id}. Ermittle die ID mit kunde_suchen."
+                f"There is no customer with kunde_id {kunde_id}. Look up the ID with kunde_suchen."
             )
 
         produkte = db.execute(
@@ -194,8 +193,8 @@ def bestellung_anlegen(
         if treffer is None:
             liste = "; ".join(f"{p['name']} ({p['einheit']}, {euro(p['preis_cent'])})" for p in produkte)
             raise ToolError(
-                f"Unbekanntes Produkt {produkt!r}. Verfügbar: {liste}. "
-                "Wenn nicht eindeutig ist, was gemeint ist, frage den Nutzer."
+                f"Unknown product {produkt!r}. Available: {liste}. "
+                "If it is not clear which one is meant, ask the user."
             )
 
         neue_id = db.execute(
@@ -205,9 +204,9 @@ def bestellung_anlegen(
         ).lastrowid
 
     return (
-        f"Bestellung angelegt: bestellung_id {neue_id}, {kunde['name']}, "
+        f"Order created: bestellung_id {neue_id}, {kunde['name']}, "
         f"{menge} x {treffer['name']} ({treffer['einheit']}), "
-        f"Summe {euro(menge * treffer['preis_cent'])}, Status offen."
+        f"total {euro(menge * treffer['preis_cent'])}, status offen."
     )
 
 
@@ -237,20 +236,20 @@ def bestellstatus_aendern(
         ).fetchone()
         if zeile is None:
             raise ToolError(
-                f"Es gibt keine Bestellung mit bestellung_id {bestellung_id}. "
-                "Ermittle die ID mit bestellungen_anzeigen."
+                f"There is no order with bestellung_id {bestellung_id}. "
+                "Look up the ID with bestellungen_anzeigen."
             )
 
         alt = zeile["status"]
         erlaubt = ERLAUBTE_WECHSEL[alt]
         if neuer_status not in erlaubt:
             hinweis = (
-                f"Erlaubt ist: {' oder '.join(erlaubt)}." if erlaubt
-                else "Dieser Status ist endgültig."
+                f"Allowed: {' or '.join(erlaubt)}." if erlaubt
+                else "This status is final."
             )
             raise ToolError(
-                f"Bestellung {bestellung_id} ist '{alt}' und kann nicht auf "
-                f"'{neuer_status}' gesetzt werden. {hinweis}"
+                f"Order {bestellung_id} is '{alt}' and cannot be set to "
+                f"'{neuer_status}'. {hinweis}"
             )
 
         # "AND status = ?": does not match if someone else has just changed the status.
@@ -260,10 +259,10 @@ def bestellstatus_aendern(
         ).rowcount
         if geaendert != 1:
             raise ToolError(
-                "Die Bestellung wurde gleichzeitig geändert. Prüfe sie mit bestellungen_anzeigen."
+                "The order was changed at the same time. Check it with bestellungen_anzeigen."
             )
 
-    return f"Bestellung {bestellung_id}: {alt} -> {neuer_status}"
+    return f"Order {bestellung_id}: {alt} -> {neuer_status}"
 
 
 if __name__ == "__main__":
